@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamic Dissolved Oxygen Graph</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:transparent; font-family:Arial,sans-serif; }
+  .wrap { width:100%; height:100%; box-sizing:border-box; padding:8px; }
+  svg { width:100%; height:100%; overflow:visible; }
+  .axis { stroke:#333; stroke-width:1.5; }
+  .grid { stroke:#c9c9c9; stroke-width:1; stroke-dasharray:3 4; }
+  .line { fill:none; stroke:#1687c9; stroke-width:3.5; stroke-linecap:round; stroke-linejoin:round; }
+  .dot { fill:#1687c9; stroke:white; stroke-width:2; }
+  text { fill:#333; font-size:12px; }
+  .caption { font-size:13px; font-weight:bold; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<svg id="chart" viewBox="0 0 640 360" role="img" aria-label="Dissolved oxygen over 20 minutes">
+  <text x="320" y="20" text-anchor="middle" class="caption">Dissolved Oxygen (DO)</text>
+  <g id="grid"></g>
+  <line class="axis" x1="58" y1="36" x2="58" y2="300"/>
+  <line class="axis" x1="58" y1="300" x2="606" y2="300"/>
+  <polyline id="line" class="line" points="58,300 195,300 332,300 469,300 606,300"/>
+  <g id="dots"></g>
+  <text x="332" y="350" text-anchor="middle">Time (minutes)</text>
+  <text x="15" y="170" text-anchor="middle" transform="rotate(-90 15 170)">DO (mg/L)</text>
+  <text id="status" x="600" y="30" text-anchor="end">Waiting for simulation…</text>
+</svg>
+</div>
+<script>
+(function () {
+  const ns = "http://www.w3.org/2000/svg";
+  const grid = document.getElementById("grid");
+  const dots = document.getElementById("dots");
+  const line = document.getElementById("line");
+  const status = document.getElementById("status");
+  const left = 58, right = 606, top = 36, bottom = 300;
+  const times = [0, 5, 10, 15, 20];
+
+  function el(tag, attrs, parent) {
+    const node = document.createElementNS(ns, tag);
+    Object.keys(attrs).forEach(k => node.setAttribute(k, attrs[k]));
+    parent.appendChild(node);
+    return node;
+  }
+
+  [3,4,5,6,7,8,9,10].forEach(v => {
+    const y = bottom - ((v - 3) / 7) * (bottom - top);
+    el("line", {x1:left, y1:y, x2:right, y2:y, class:"grid"}, grid);
+    const t = el("text", {x:48, y:y+4, "text-anchor":"end"}, grid);
+    t.textContent = v;
+  });
+  times.forEach((v, i) => {
+    const x = left + (i / 4) * (right - left);
+    const t = el("text", {x:x, y:319, "text-anchor":"middle"}, grid);
+    t.textContent = v;
+  });
+
+  function readPlayer() {
+    try {
+      if (window.parent && typeof window.parent.GetPlayer === "function") return window.parent.GetPlayer();
+      if (window.parent && window.parent.parent && typeof window.parent.parent.GetPlayer === "function") return window.parent.parent.GetPlayer();
+    } catch (e) {}
+    return null;
+  }
+
+  function update() {
+    const player = readPlayer();
+    if (!player) {
+      status.textContent = "Open in Storyline preview/published output";
+      return;
+    }
+    const names = ["DO_0", "DO_5", "DO_10", "DO_15", "DO_20"];
+    const vals = names.map(n => Number(player.GetVar(n)));
+    if (vals.some(v => !Number.isFinite(v))) {
+      status.textContent = "Waiting for DO values";
+      return;
+    }
+    const pts = vals.map((v, i) => {
+      const bounded = Math.max(3, Math.min(10, v));
+      const x = left + (i / 4) * (right - left);
+      const y = bottom - ((bounded - 3) / 7) * (bottom - top);
+      return {x, y, value:v};
+    });
+    line.setAttribute("points", pts.map(p => `${p.x},${p.y}`).join(" "));
+    dots.replaceChildren();
+    pts.forEach((p, i) => {
+      el("circle", {cx:p.x, cy:p.y, r:5.5, class:"dot"}, dots);
+      const label = el("text", {x:p.x, y:Math.max(32,p.y-12), "text-anchor":"middle"}, dots);
+      label.textContent = p.value.toFixed(2);
+    });
+    status.textContent = "Updated from simulation";
+  }
+  update();
+  setInterval(update, 500);
+})();
+</script>
+</body>
+</html>
